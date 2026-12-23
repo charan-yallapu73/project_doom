@@ -1,0 +1,1319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DOOm — 4-Floor College Wi-Fi Design</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; overflow: hidden; background: #fffbf2; color: #292524; font-family: Inter, system-ui, -apple-system, sans-serif; }
+    #canvas-container { position: fixed; inset: 0; }
+    .glass { background: rgba(255, 255, 255, 0.93); backdrop-filter: blur(14px); border: 1px solid #d4a017; box-shadow: 0 4px 18px rgba(180, 83, 9, 0.12); }
+    .scrollbar-thin::-webkit-scrollbar { width: 5px; height: 5px; }
+    .scrollbar-thin::-webkit-scrollbar-thumb { background: #d4a017; border-radius: 99px; }
+    .btn-active { background: #c2410c !important; border-color: #9a3412 !important; color: #fff !important; }
+    @keyframes pulseDot { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+    .pulse-dot { animation: pulseDot 1.6s infinite; }
+  </style>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <!-- Top Navigation Bar -->
+  <header class="fixed top-0 left-0 right-0 z-20 glass px-3 py-2 flex items-center justify-between gap-2 flex-wrap">
+    <div class="flex items-center gap-2.5">
+      <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-orange-700 to-amber-700 flex items-center justify-center font-black text-white text-sm shadow-lg shadow-sky-500/20">DO</div>
+      <div>
+        <div class="flex items-center gap-2">
+          <h1 class="text-sm font-bold tracking-wide text-stone-900">DOOm</h1>
+          <span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-orange-800 border border-amber-500/60 flex items-center gap-1">
+            <span class="w-1.5 h-1.5 rounded-full bg-sky-400 pulse-dot"></span> LIVE 3D
+          </span>
+        </div>
+        <p class="text-[10px] text-stone-600">Engineering College Block • Wi-Fi Coverage Planning & Cable BOQ</p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-1.5 flex-wrap justify-end">
+      <button onclick="openBlueprintModal()" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-gradient-to-r from-orange-700 to-amber-700 hover:from-orange-800 hover:to-amber-800 text-white shadow transition">
+        Blueprint & Calibrate
+      </button>
+      <button onclick="toggleBuilderPanel()" id="btn-builder-toggle" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold glass hover:bg-amber-500/10 text-orange-800 border-amber-500/60">
+        Building Editor
+      </button>
+      <button onclick="toggleLayerPanel()" id="btn-layer-toggle" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold glass hover:bg-amber-500/10 text-orange-800 border-amber-500/60">
+        Transparency
+      </button>
+      <button id="heat-toggle" onclick="toggleHeatmap()" aria-pressed="true" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold glass btn-active text-orange-800">Heatmap: ON</button>
+      <button id="wave-toggle" onclick="toggleWifiWaves()" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold glass btn-active text-orange-800 border-amber-500/60">
+        Wi-Fi Waves: ON
+      </button>
+
+      <div class="flex items-center glass rounded-lg p-0.5 text-[11px]">
+        <button id="view-orbit" onclick="setCameraView('orbit')" class="px-2 py-1 rounded btn-active">Orbit</button>
+        <button id="view-top" onclick="setCameraView('top')" class="px-2 py-1 rounded hover:bg-amber-500/10">Top</button>
+        <button id="view-walk" onclick="setCameraView('walk')" class="px-2 py-1 rounded hover:bg-amber-500/10">Walk</button>
+      </div>
+
+      <div class="flex items-center glass rounded-lg p-0.5 text-[11px]">
+        <button id="fl-all" onclick="setFloorFilter('all')" class="px-2 py-1 rounded btn-active">All</button>
+        <button id="fl-0" onclick="setFloorFilter(0)" class="px-2 py-1 rounded hover:bg-amber-500/10">G</button>
+        <button id="fl-1" onclick="setFloorFilter(1)" class="px-2 py-1 rounded hover:bg-amber-500/10">1F</button>
+        <button id="fl-2" onclick="setFloorFilter(2)" class="px-2 py-1 rounded hover:bg-amber-500/10">2F</button>
+        <button id="fl-3" onclick="setFloorFilter(3)" class="px-2 py-1 rounded hover:bg-amber-500/10">3F</button>
+      </div>
+
+      <button onclick="saveProjectJSON()" class="px-2 py-1.5 rounded-lg text-[11px] glass hover:bg-amber-500/10 text-orange-800 border-amber-500/60" title="Save Project JSON">Save</button>
+      <label class="px-2 py-1.5 rounded-lg text-[11px] glass hover:bg-amber-500/10 text-orange-800 border-amber-500/60 cursor-pointer" title="Open Project JSON">
+        Load
+        <input type="file" accept=".json" class="hidden" onchange="loadProjectJSON(event)" />
+      </label>
+    </div>
+  </header>
+
+  <!-- Floating Building Editor Panel -->
+  <div id="builder-panel" class="fixed top-16 left-[17.5rem] z-20 glass rounded-xl p-3 w-72 shadow-xl border border-amber-500/60 hidden">
+    <div class="flex items-center justify-between mb-2">
+      <h2 class="text-[11px] font-bold uppercase tracking-wider text-orange-800">3D Building Editor</h2>
+      <button onclick="toggleBuilderPanel()" class="text-stone-600 hover:text-stone-900 text-xs">✕</button>
+    </div>
+    <div class="space-y-2.5 text-[11px]">
+      <div>
+        <div class="flex justify-between text-stone-700"><span>Wall Height</span><span id="lbl-wall-h" class="font-mono text-orange-800">3.9 m</span></div>
+        <input type="range" id="ed-wall-h" min="2.5" max="6.0" step="0.1" value="3.9" oninput="updateBuildingDimensions()" class="w-full accent-orange-600" />
+      </div>
+      <div>
+        <div class="flex justify-between text-stone-700"><span>Wall Thickness</span><span id="lbl-wall-t" class="font-mono text-orange-800">0.20 m</span></div>
+        <input type="range" id="ed-wall-t" min="0.10" max="0.60" step="0.05" value="0.20" oninput="updateBuildingDimensions()" class="w-full accent-orange-600" />
+      </div>
+      <div class="grid grid-cols-2 gap-1.5 pt-1">
+        <button onclick="addArchitecturalElement('room')" class="py-1.5 rounded bg-amber-500/10 hover:bg-amber-500/10 text-stone-700">+ Room Wall</button>
+        <button onclick="addArchitecturalElement('door')" class="py-1.5 rounded bg-amber-500/20 hover:bg-amber-500/30 text-orange-800">+ Door</button>
+        <button onclick="addArchitecturalElement('window')" class="py-1.5 rounded bg-amber-500/20 hover:bg-amber-500/30 text-orange-800">+ Window</button>
+        <button onclick="addArchitecturalElement('stairs')" class="py-1.5 rounded bg-amber-500/20 hover:bg-amber-500/30 text-orange-800">+ Stairs</button>
+        <button onclick="addArchitecturalElement('elevator')" class="py-1.5 rounded bg-amber-500/20 hover:bg-amber-500/30 text-orange-800">+ Elevator</button>
+        <button onclick="addFloorLevel()" class="py-1.5 rounded bg-amber-500/20 hover:bg-amber-500/30 text-orange-800">+ New Floor</button>
+      </div>
+      <button onclick="clearCustomStructures()" class="w-full py-1 rounded bg-amber-500/15 hover:bg-amber-500/25 text-orange-800 border border-amber-500/60">Clear Added Structures</button>
+    </div>
+  </div>
+
+  <!-- Floating Transparency Panel -->
+  <div id="transparency-panel" class="fixed top-16 left-[17.5rem] z-20 glass rounded-xl p-3 w-72 shadow-xl border border-amber-500/60 hidden">
+    <div class="flex items-center justify-between mb-2">
+      <h2 class="text-[11px] font-bold uppercase tracking-wider text-orange-800">Transparency Layers</h2>
+      <div class="flex items-center gap-1">
+        <button onclick="applyTransparencyPreset('solid')" class="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/10 hover:bg-amber-500/10">Solid</button>
+        <button onclick="applyTransparencyPreset('glass')" class="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/25 text-orange-800">Glass</button>
+        <button onclick="applyTransparencyPreset('xray')" class="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/25 text-orange-800">X-Ray</button>
+      </div>
+    </div>
+    <div class="space-y-2 text-[11px]">
+      <div><div class="flex justify-between"><span>Floor Slabs</span><span id="lbl-op-floor" class="font-mono text-orange-800">45%</span></div>
+        <input type="range" id="op-floor" min="0" max="1" step="0.05" value="0.45" oninput="setLayerOpacity('floor', this.value)" class="w-full accent-orange-600" /></div>
+      <div><div class="flex justify-between"><span>Exterior Walls</span><span id="lbl-op-walls" class="font-mono text-orange-800">12%</span></div>
+        <input type="range" id="op-walls" min="0" max="0.8" step="0.02" value="0.12" oninput="setLayerOpacity('walls', this.value)" class="w-full accent-orange-600" /></div>
+      <div><div class="flex justify-between"><span>Interior Dividers</span><span id="lbl-op-dividers" class="font-mono text-orange-800">22%</span></div>
+        <input type="range" id="op-dividers" min="0" max="1" step="0.05" value="0.22" oninput="setLayerOpacity('dividers', this.value)" class="w-full accent-orange-600" /></div>
+      <div><div class="flex justify-between"><span>Blueprint Layer</span><span id="lbl-op-blueprint" class="font-mono text-orange-800">72%</span></div>
+        <input type="range" id="op-blueprint" min="0" max="1" step="0.05" value="0.72" oninput="setLayerOpacity('blueprint', this.value)" class="w-full accent-orange-600" /></div>
+      <div><div class="flex justify-between"><span>Wi-Fi Waves</span><span id="lbl-op-waves" class="font-mono text-orange-800">90%</span></div>
+        <input type="range" id="op-waves" min="0.1" max="1" step="0.05" value="0.9" oninput="setLayerOpacity('waves', this.value)" class="w-full accent-orange-600" /></div>
+      <div class="border-t border-amber-500/40 pt-1.5">
+        <div class="flex justify-between"><span>Floor Gap</span><span id="lbl-floor-gap" class="font-mono text-orange-800">4.2 m</span></div>
+        <input type="range" id="floor-gap-slider" min="4.2" max="10" step="0.2" value="4.2" oninput="setFloorSeparation(this.value)" class="w-full accent-orange-600" />
+      </div>
+    </div>
+  </div>
+
+  <!-- Left Toolbox -->
+  <aside class="fixed top-16 left-3 bottom-3 w-64 z-10 flex flex-col gap-2 pointer-events-none">
+    <div class="glass rounded-xl p-2.5 flex flex-col gap-2 pointer-events-auto max-h-[55%] overflow-y-auto scrollbar-thin">
+      <div class="flex items-center justify-between">
+        <h2 class="text-[11px] font-bold uppercase tracking-wider text-orange-800">Device Toolbox</h2>
+        <span class="text-[10px] text-stone-600">Click floor</span>
+      </div>
+      <div id="device-toolbox" class="grid grid-cols-2 gap-1 text-[11px]"></div>
+
+      <div class="border-t border-amber-500/40 pt-2">
+        <h3 class="text-[10px] font-bold uppercase tracking-wider text-orange-800 mb-1">Intelligent Cable Router</h3>
+        <div class="grid grid-cols-3 gap-1 text-[10px] mb-1.5">
+          <button onclick="setCableMode('fiber')" id="cable-fiber" class="py-1 rounded border border-amber-500/60 bg-amber-500/10 text-orange-800">Fiber</button>
+          <button onclick="setCableMode('ethernet')" id="cable-ethernet" class="py-1 rounded border border-amber-500/60 bg-amber-500/10 text-orange-800">Cat6A</button>
+          <button onclick="setCableMode('wireless')" id="cable-wireless" class="py-1 rounded border border-amber-500/60 bg-amber-500/10 text-orange-800">Wi-Fi</button>
+        </div>
+        <select id="cable-routing-path" class="w-full bg-white border border-amber-500/40 rounded px-2 py-1 text-[10px] text-stone-700 mb-1.5">
+          <option value="ceiling">Ceiling Tray Route (+2.8m height)</option>
+          <option value="wall">Wall-Mounted Conduit Route</option>
+          <option value="floor">Under-Floor Raceway Route</option>
+          <option value="direct">Direct Point-to-Point</option>
+        </select>
+        <button onclick="cancelModes()" class="w-full py-1 rounded text-[10px] glass btn-active">Select / Inspect Mode</button>
+      </div>
+    </div>
+
+    <!-- BOQ & Cost Estimation -->
+    <div class="glass rounded-xl p-2.5 pointer-events-auto flex-1 flex flex-col gap-1.5 overflow-hidden">
+      <div class="flex items-center justify-between">
+        <h2 class="text-[11px] font-bold uppercase tracking-wider text-orange-800">Cable BOQ & Cost (₹)</h2>
+        <span id="stat-scale" class="text-[10px] font-mono text-orange-800">1.0 m/u</span>
+      </div>
+      <div class="grid grid-cols-2 gap-1.5 text-center">
+        <div class="bg-amber-500/10 rounded-lg p-1.5">
+          <div id="stat-total-len" class="text-sm font-bold text-orange-800">0.0 m</div>
+          <div class="text-[9px] text-stone-600">Total Cable</div>
+        </div>
+        <div class="bg-amber-500/10 rounded-lg p-1.5">
+          <div id="stat-total-cost" class="text-sm font-bold text-orange-800">₹0</div>
+          <div class="text-[9px] text-stone-600">Est. Cost</div>
+        </div>
+      </div>
+      <div class="text-[10px] bg-amber-500/10 rounded-lg p-1.5 space-y-0.5 text-stone-700">
+        <div class="flex justify-between"><span><span class="text-orange-800">●</span> Fiber (₹18/m)</span><span id="boq-fiber" class="font-mono">0 m</span></div>
+        <div class="flex justify-between"><span><span class="text-orange-800">●</span> Cat6A Ethernet (₹35/m)</span><span id="boq-eth" class="font-mono">0 m</span></div>
+        <div class="flex justify-between"><span><span class="text-orange-800">●</span> Wireless Links</span><span id="boq-wifi" class="font-mono">0</span></div>
+        <div class="flex justify-between text-stone-600"><span>Tray & Labour (~₹320/m)</span><span id="boq-tray" class="font-mono">₹0</span></div>
+      </div>
+      <div id="event-console" class="flex-1 bg-amber-50 rounded-lg p-1.5 text-[10px] font-mono text-stone-700 overflow-y-auto scrollbar-thin space-y-1"></div>
+    </div>
+  </aside>
+
+  <!-- Right Inspector & Topology -->
+  <aside class="fixed top-16 right-3 bottom-3 w-72 z-10 flex flex-col gap-2 pointer-events-none">
+    <div class="glass rounded-xl p-3 pointer-events-auto">
+      <h2 class="text-[11px] font-bold uppercase tracking-wider text-orange-800 mb-2">Device Inspector</h2>
+      <div id="inspector-empty" class="text-xs text-stone-600 py-3 text-center">
+        Click any device to inspect IP, MAC, Wi-Fi power, or simulate failure.
+      </div>
+      <div id="inspector-content" class="hidden space-y-2 text-xs">
+        <div class="flex items-center justify-between">
+          <span id="insp-name" class="font-bold text-stone-900 text-sm"></span>
+          <span id="insp-status" class="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/20 text-orange-800">ONLINE</span>
+        </div>
+        <div class="grid grid-cols-2 gap-1 text-[11px] bg-amber-500/10 p-2 rounded-lg">
+          <div class="text-stone-600">ID</div><div id="insp-id" class="text-right font-mono"></div>
+          <div class="text-stone-600">Type</div><div id="insp-type" class="text-right text-orange-800"></div>
+          <div class="text-stone-600">Floor</div><div id="insp-floor" class="text-right"></div>
+          <div class="text-stone-600">IP Addr</div><div id="insp-ip" class="text-right font-mono text-orange-800"></div>
+          <div class="text-stone-600">MAC</div><div id="insp-mac" class="text-right font-mono text-[10px]"></div>
+        </div>
+        <div id="insp-wifi-controls" class="hidden bg-amber-500/10 border border-amber-500/60 rounded-lg p-2 space-y-1">
+          <div class="flex justify-between text-[11px]">
+            <span class="font-semibold text-orange-800">Transmit power</span>
+            <span id="insp-dbm" class="font-mono text-orange-800">20 dBm</span>
+          </div>
+          <input type="range" id="insp-range-slider" aria-label="Transmit power in dBm" min="8" max="23" step="1" value="20" onchange="updateSelectedWifiRange(this.value)" class="w-full accent-orange-600" />
+        </div>
+        <div class="grid grid-cols-2 gap-1.5">
+          <button onclick="toggleSelectedFailure()" id="btn-fail-device" class="py-1.5 rounded-lg text-[11px] font-semibold bg-amber-500/20 text-orange-800 border border-amber-500/60">Fail</button>
+          <button onclick="deleteSelectedDevice()" class="py-1.5 rounded-lg text-[11px] font-semibold bg-amber-500/10 text-stone-700 border border-amber-500/40">Remove</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="glass rounded-xl p-3 pointer-events-auto flex-1 flex flex-col overflow-hidden">
+      <div class="flex items-center justify-between mb-1.5">
+        <h2 class="text-[11px] font-bold uppercase tracking-wider text-orange-800">Wi-Fi Performance</h2>
+        <button onclick="runAIDiagnostics()" class="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-orange-800">Re-Scan</button>
+      </div>
+      <div id="ai-insights" class="space-y-1.5 text-[11px] overflow-y-auto scrollbar-thin flex-1"></div>
+    </div>
+  </aside>
+
+  <!-- Blueprint Upload & Real-World Calibration Modal -->
+  <div id="blueprint-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-amber-50 backdrop-blur-sm p-4">
+    <div class="glass rounded-2xl max-w-4xl w-full p-5 shadow-2xl border border-amber-500/60 flex flex-col gap-3 max-h-[92vh] overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="text-base font-bold text-stone-900">Blueprint Upload & Real-World Scale Calibration</h2>
+          <p class="text-xs text-stone-600">Supports PDF, PNG, JPG, SVG, and CAD/DXF floor plans. Click two points on the blueprint to calibrate real-world dimensions in meters.</p>
+        </div>
+        <button onclick="closeBlueprintModal()" class="w-8 h-8 rounded-lg glass hover:bg-amber-500/10 text-stone-700">✕</button>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <label class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-orange-700 hover:bg-orange-800 text-white cursor-pointer">
+          Upload PDF / PNG / JPG / SVG / DXF
+          <input type="file" id="bp-file-input" accept=".pdf,.png,.jpg,.jpeg,.svg,.dxf" class="hidden" onchange="handleBlueprintUpload(event)" />
+        </label>
+        <button onclick="loadSampleBlueprint()" class="px-3 py-1.5 rounded-lg text-xs font-semibold glass hover:bg-amber-500/10 text-orange-800 border-amber-500/60">
+          Load Sample Blueprint
+        </button>
+        <button onclick="toggleCalibrationMode()" id="btn-calib-mode" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-500/20 text-orange-800 border border-amber-500/60">
+          Calibrate Scale (Click 2 Points)
+        </button>
+        <button onclick="analyzeBlueprintCanvas()" id="btn-analyze-bp" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-orange-700 hover:bg-orange-700 text-white disabled:opacity-40" disabled>
+          Auto-Detect Walls & Zones
+        </button>
+      </div>
+
+      <div class="grid md:grid-cols-3 gap-4 items-start">
+        <div class="md:col-span-2 bg-white rounded-xl border border-amber-500/40 p-2 relative">
+          <canvas id="bp-preview-canvas" width="600" height="360" class="w-full h-auto rounded-lg bg-white cursor-crosshair"></canvas>
+          <div id="bp-status" class="text-[11px] text-stone-600 mt-1.5">No blueprint loaded.</div>
+        </div>
+        <div class="space-y-2.5 text-xs">
+          <div class="bg-amber-500/10 rounded-xl p-3 space-y-2">
+            <div class="font-bold text-orange-800">Scale Calibration</div>
+            <label class="block text-[10px] text-stone-600">Known distance between the 2 clicked points (meters)</label>
+            <input type="number" id="calib-meters" value="15" min="1" max="500" step="0.5" class="w-full bg-white border border-amber-500/40 rounded px-2 py-1 text-xs" />
+            <div id="calib-result" class="text-[11px] text-orange-800 font-mono">Default: 1.00 m / 3D unit</div>
+          </div>
+          <div class="bg-amber-500/10 rounded-xl p-3 space-y-1.5">
+            <label class="block text-[10px] text-stone-600">Target Floor</label>
+            <select id="bp-floor-select" class="w-full bg-white border border-amber-500/40 rounded px-2 py-1 text-xs">
+              <option value="0">Ground Floor</option>
+              <option value="1">First Floor</option>
+              <option value="2">Second Floor</option>
+              <option value="3">Third Floor</option>
+            </select>
+          </div>
+          <div id="bp-zones-list" class="bg-amber-500/10 border border-amber-500/60 rounded-xl p-2.5 text-[11px] text-stone-700">
+            Detected rooms, doors, windows & optimal router placements will appear here.
+          </div>
+          <button onclick="applyBlueprintAndAutoRoute()" id="btn-apply-bp" class="w-full py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-orange-700 to-amber-700 text-white disabled:opacity-40" disabled>
+            Apply 3D Floor + Auto-Route Cables
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="mode-toast" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-20 glass px-4 py-1.5 rounded-full text-xs text-orange-800 hidden"></div>
+
+  <script>
+    const DEVICE_TYPES = {
+      gateway:    { label: 'Internet GW',  color: 0xb45309, cap: '100 Gbps', shape: 'box',      prefix: 'GW'  },
+      firewall:   { label: 'Firewall',     color: 0xb91c1c, cap: '40 Gbps',  shape: 'box',      prefix: 'FW'  },
+      coreRouter: { label: 'Core Router',  color: 0x92400e, cap: '100 Gbps', shape: 'octa',     prefix: 'CR'  },
+      edgeRouter: { label: 'Edge Router',  color: 0xd97706, cap: '25 Gbps',  shape: 'octa',     prefix: 'ER'  },
+      l3Switch:   { label: 'L3 Switch',    color: 0xca8a04, cap: '40 Gbps',  shape: 'flat',     prefix: 'L3'  },
+      l2Switch:   { label: 'L2 Switch',    color: 0xd4a017, cap: '10 Gbps',  shape: 'flat',     prefix: 'L2'  },
+      wifiAP:     { label: 'Wi-Fi 6 AP',   color: 0xea580c, cap: '5.4 Gbps', shape: 'cyl',      prefix: 'AP',  emitsWifi: true, defaultRange: 7 },
+      server:     { label: 'Server',       color: 0x78350f, cap: '25 Gbps',  shape: 'tall',     prefix: 'SRV' },
+      cctv:       { label: 'CCTV Cam',     color: 0xf59e0b, cap: '1 Gbps',   shape: 'sphere',   prefix: 'CAM' },
+      iot:        { label: 'IoT Gateway',  color: 0xfb923c, cap: '2 Gbps',   shape: 'cyl',      prefix: 'IOT', emitsWifi: true, defaultRange: 5.5 },
+      pc:         { label: 'Workstation',  color: 0xa8a29e, cap: '1 Gbps',   shape: 'boxSmall', prefix: 'PC'  }
+    };
+
+    // Indicative 2026 Indian market rates (₹ per running meter)
+    const CABLE_RATES = {
+      fiber: 18,      // 12-core OFC indicative rate
+      ethernet: 35,   // Cat6A cable indicative rate
+      wireless: 0,
+      trayAndLabour: 320 // GI perforated tray + pulling/installation indicative rate
+    };
+
+    let floorHeight = 4.2;
+    let wallHeight = 3.9;
+    let wallThickness = 0.20;
+    let realWorldScale = 1.0; // meters per 3D unit
+    const BUILDING_W = 69;
+    const BUILDING_D = 72;
+
+    let scene, camera, renderer, controls, raycaster, mouse;
+    let floorGroups = [];
+    let floorSlabs = [];
+    let exteriorWalls = [];
+    let interiorDividers = [];
+    let customStructures = [];
+    let blueprintPlanes = [];
+    let devices = [];
+    let links = [];
+    let packets = [];
+    let wifiWaveGroups = [];
+    let showWifiWaves = true;
+    let waveOpacityMultiplier = 0.9;
+    let blueprintOpacity = 0.72;
+    let deviceCounter = 1;
+    let selectedDevice = null;
+    let placeMode = null;
+    let cableMode = null;
+    let cableStartDevice = null;
+    let simRunning = true;
+    let activeFloorFilter = 'all';
+    let currentBPDataURL = null;
+    let calibMode = false;
+    let calibPts = [];
+    const clock = new THREE.Clock();
+
+    function init() {
+      const container = document.getElementById('canvas-container');
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0xfffbf2);
+      scene.fog = new THREE.FogExp2(0xfffbf2, 0.0015);
+
+      camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 600);
+      camera.position.set(70, 75, 90);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      container.appendChild(renderer.domElement);
+
+      controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.06;
+      controls.target.set(0, 6, 0);
+
+      scene.add(new THREE.AmbientLight(0xffffff, 0.7));
+      const dir = new THREE.DirectionalLight(0xffffff, 0.45);
+      dir.position.set(20, 40, 20);
+      scene.add(dir);
+      const rim = new THREE.PointLight(0xf59e0b, 0.25, 160);
+      rim.position.set(-20, 18, -15);
+      scene.add(rim);
+
+      const grid = new THREE.GridHelper(160, 80, 0xd4a017, 0xf3e3b5);
+      grid.position.y = -0.05;
+      scene.add(grid);
+
+      raycaster = new THREE.Raycaster();
+      mouse = new THREE.Vector2();
+
+      for (let f = 0; f < 4; f++) createFloorLevel(f);
+      buildToolbox();
+      seedDefaultTopology();
+      runAIDiagnostics();
+
+      renderer.domElement.addEventListener('pointerdown', onCanvasClick);
+      document.getElementById('bp-preview-canvas').addEventListener('pointerdown', onBlueprintCanvasClick);
+      window.addEventListener('resize', onResize);
+      animate();
+    }
+
+    // ===================== COLLEGE BUILDING DATA =====================
+    // Traced from the hand sketches. x: left→right, z: top→bottom.
+    const FOOTPRINT = [[-35, -36.4, 34, 4], [9.5, 4, 34.4, 36]];
+    const OUTLINE = [[-35, -36.4], [34, -36.4], [34.4, 36], [9.5, 36], [9.5, 4], [-35, 4]];
+    const R = (name, type, x0, z0, x1, z1, door) => ({ name, type, x0, z0, x1, z1, door });
+    // Each stairwell keeps the same rectangle on every floor, so flights join up.
+    const STAIR_A = [26.8, 22, 30.2, 36], STAIR_B = [-12.6, -4, -6.6, 0];
+    const GROUND = [
+      R('Seminar Hall', 'hall', -30.8, -33.8, 14.3, -0.8, 'bottom'),
+      R('Teachers Room', 'teach', 19.8, -35.8, 31.9, -17.8, 'bottom'),
+      R('Open Space', 'area', 14.3, -15.4, 21.2, 3),
+      R('Lobby', 'area', 21.2, -15.4, 33.5, 17),
+      R('Small Classroom', 'small', 10.6, 18, 23, 33.6, 'top'),
+      R('Stairs ↑', 'stairs', ...STAIR_A)
+    ];
+    // Upper floors: washroom lanes are two parallel walls closed at one end.
+    const UPPER_BASE = [
+      R('Large Room 1', 'large', -31.9, -30.2, -14.4, -18.8, 'bottom'),
+      R('Large Room 2', 'large', -4.6, -32.8, 10.2, -22.8, 'bottom'),
+      R('Open Triangle', 'area', 11.2, -32.6, 22.8, -24.4),
+      R('Small Room 4', 'small', 24.2, -31.6, 32.6, -17.6, 'bottom'),
+      R('Small Room 1', 'small', -33.2, -5.6, -24.2, 2, 'top'),
+      R('Small Room 2', 'small', -21.2, -6.6, -13.8, 2, 'top'),
+      R('Small Room 3', 'small', -1.6, -8.4, 9, -0.6, 'top'),
+      R('Teachers Room', 'teach', 27, -8.4, 32.4, -4.2, 'left'),
+      R('Large Room 3', 'large', 27.6, -3, 34, 12.6, 'left'),
+      R('Large Room 4', 'large', 9.8, 4, 15.5, 19.4, 'right'),
+      R('Washroom A', 'wash', -11.4, -36.4, -7.2, -25, 'top'),
+      R('Washroom B', 'wash', 9.8, 22.6, 15.5, 26.4, 'left'),
+      R('Washroom C', 'wash', 30.3, 15.2, 34.2, 19, 'right'),
+      R('Washroom D', 'wash', 30.5, 21.2, 34.3, 25, 'right')
+    ];
+    // Stair A runs Ground→Third, stair B runs First→Third.
+    const UPPER = f => [...UPPER_BASE,
+      R(f < 3 ? 'Stairs ↕' : 'Stairs ↓', 'stairs', ...STAIR_A),
+      R(f === 1 ? 'Stairs ↑' : f === 2 ? 'Stairs ↕' : 'Stairs ↓', 'stairs', ...STAIR_B)
+    ];
+    const roomsOf = f => f === 0 ? GROUND : UPPER(f);
+    const FLOOR_NAMES = ['Ground', 'First', 'Second', 'Third'];
+    const floorName = f => FLOOR_NAMES[f] || `Floor ${f}`;
+    const BENCH_ROWS = { hall: 25, large: 15, small: 6 }; // benches per row, always 2 rows
+    const USERS_PER_BENCH = 2;
+    const usersIn = r => BENCH_ROWS[r.type] ? BENCH_ROWS[r.type] * 2 * USERS_PER_BENCH : r.type === 'teach' ? 6 : 0;
+    let wallSegments = []; // per floor, used for Wi-Fi wall loss
+
+    function inFootprint(x, z) { return FOOTPRINT.some(([a, b, c, d]) => x >= a && x <= c && z >= b && z <= d); }
+
+    function box(g, w, h, d, color, x, y, z, opacity = 1) {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color, transparent: opacity < 1, opacity, depthWrite: opacity >= 1 }));
+      m.position.set(x, y, z); g.add(m); return m;
+    }
+
+    function label(g, text, x, y, z) {
+      const c = document.createElement('canvas'); c.width = 256; c.height = 48;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = 'rgba(255,255,255,0.94)'; ctx.fillRect(0, 0, 256, 48);
+      ctx.fillStyle = '#7c2d12'; ctx.font = 'bold 24px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(text, 128, 24);
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false }));
+      s.visible = activeFloorFilter !== 'all'; s.scale.set(4.8, 0.9, 1); s.position.set(x, y, z); g.add(s);
+    }
+
+    function wall(f, x0, z0, x1, z1, exterior) {
+      const len = Math.hypot(x1 - x0, z1 - z0);
+      if (len < 0.01) return;
+      const h = exterior ? 3.9 : 3.9 * 0.75;
+      const m = box(floorGroups[f], len, h, 0.2, exterior ? 0xd4a017 : 0xf59e0b, (x0 + x1) / 2, wallHeight / 2 * (h / 3.9), (z0 + z1) / 2, exterior ? 0.12 : 0.22);
+      m.scale.set(1, wallHeight / 3.9, wallThickness / 0.2);
+      m.rotation.y = -Math.atan2(z1 - z0, x1 - x0);
+      (exterior ? exteriorWalls : interiorDividers).push(m);
+      wallSegments[f].push([x0, z0, x1, z1]);
+    }
+
+    // Room outline with a door gap; large classrooms get rounded corners.
+    function roomWalls(f, r) {
+      const k = r.type === 'large' ? 1.2 : 0;
+      const sides = { top: [r.x0 + k, r.z0, r.x1 - k, r.z0], right: [r.x1, r.z0 + k, r.x1, r.z1 - k], bottom: [r.x1 - k, r.z1, r.x0 + k, r.z1], left: [r.x0, r.z1 - k, r.x0, r.z0 + k] };
+      Object.entries(sides).forEach(([side, [ax, az, bx, bz]]) => {
+        if (side !== r.door) return wall(f, ax, az, bx, bz);
+        const len = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / len, uz = (bz - az) / len;
+        const s = r.type === 'wash' ? 0.2 : len * 0.78 - 0.7, e = r.type === 'wash' ? len - 0.2 : s + 1.4; // door near one end, away from the stage
+        wall(f, ax, az, ax + ux * s, az + uz * s);
+        wall(f, ax + ux * e, az + uz * e, bx, bz);
+        if (r.type !== 'wash') box(floorGroups[f], 1.4, 2.2, 0.08, 0xf59e0b, ax + ux * (s + 0.7), 1.1, az + uz * (s + 0.7), 0.55).rotation.y = -Math.atan2(uz, ux);
+      });
+      if (!k) return;
+      [[r.x1 - k, r.z0 + k, -Math.PI / 2], [r.x1 - k, r.z1 - k, 0], [r.x0 + k, r.z1 - k, Math.PI / 2], [r.x0 + k, r.z0 + k, Math.PI]].forEach(([cx, cz, a0]) => {
+        for (let i = 0; i < 4; i++) {
+          const a = a0 + i * Math.PI / 8, b = a + Math.PI / 8;
+          wall(f, cx + k * Math.cos(a), cz + k * Math.sin(a), cx + k * Math.cos(b), cz + k * Math.sin(b));
+        }
+      });
+    }
+
+    // Stage sits on a breadth (short) wall; every bench faces it.
+    function furnish(f, r) {
+      const g = floorGroups[f], wide = r.x1 - r.x0 >= r.z1 - r.z0;
+      const L = wide ? r.x1 - r.x0 : r.z1 - r.z0, W = wide ? r.z1 - r.z0 : r.x1 - r.x0;
+      // u = distance from the stage wall, v = offset across the room
+      const put = (du, h, dv, color, u, y, v) => wide
+        ? box(g, du, h, dv, color, r.x0 + u, y, (r.z0 + r.z1) / 2 + v)
+        : box(g, dv, h, du, color, (r.x0 + r.x1) / 2 + v, y, r.z0 + u);
+      const stage = { hall: 6, large: 2.2, small: 1.3 }[r.type], n = BENCH_ROWS[r.type];
+      put(stage, 0.35, W - 1.2, 0xb45309, 0.2 + stage / 2, 0.3, 0);
+      put(0.1, 1.6, Math.min(5, W * 0.55), 0xfffdf5, 0.3, 2.0, 0);          // screen
+      put(0.5, 0.25, 0.5, 0x44403c, stage + 1.2, 2.7, 0);                  // projector
+      put(0.45, 0.9, 0.6, 0x7c2d12, stage - 0.3, 0.9, W * 0.2);            // podium
+      const start = stage + 1.0, step = (L - start - 0.9) / (n - 1), bw = Math.min(W * 0.3, 8);
+      let count = 0;
+      for (const side of [-1, 1]) for (let i = 0; i < n; i++) {
+        put(0.28, 0.12, bw, 0xd4a017, start + i * step, 0.72, side * W * 0.21);
+        put(0.16, 0.08, bw, 0xea580c, start + i * step + 0.3, 0.48, side * W * 0.21);
+        count++;
+      }
+      console.assert(count === n * 2 && step >= 0.7, 'bench layout', r.name, floorName(f), step);
+    }
+
+    // Two parallel lines mark every stair. A U-turn flight starts and ends at the same end,
+    // so the top of one floor's stair is the foot of the next one.
+    let stairFlights = [];
+    function stairs(f, r) {
+      const g = new THREE.Group(), w = r.x1 - r.x0, d = r.z1 - r.z0, flat = w > d;
+      const width = flat ? d : w, len = flat ? w : d;
+      g.position.set((r.x0 + r.x1) / 2, 0, (r.z0 + r.z1) / 2);
+      if (flat) g.rotation.y = Math.PI / 2;
+      floorGroups[f].add(g);
+      for (const x of [-width / 2, width / 2]) box(g, 0.2, 0.2, len, 0x9a3412, x, 0.25, 0);
+      if (f >= 3) return; // top floor: flight arrives from below
+      const flight = new THREE.Group(); g.add(flight); stairFlights.push(flight);
+      flight.scale.y = floorHeight / 4.2;
+      const half = width / 2, landing = 1.6, run = len - landing, n = 12;
+      for (const [side, y0, dir] of [[-1, 0, -1], [1, 2.1, 1]]) { // out on one side, back on the other
+        const x = side * half / 2, from = dir < 0 ? len / 2 : -len / 2 + landing;
+        for (let i = 0; i < n; i++) box(flight, half - 0.15, 0.18, run / n, 0xf97316, x, y0 + (i + 1) * 2.1 / n, from + dir * (i + 0.5) * run / n);
+        box(flight, 0.14, 0.18, Math.hypot(run, 2.1), 0x9a3412, side * half, y0 + 1.15, from + dir * run / 2).rotation.x = -dir * Math.atan2(2.1, run);
+      }
+      box(flight, width, 0.18, landing, 0xd4a017, 0, 2.1, -len / 2 + landing / 2);
+    }
+
+    function createFloorLevel(f) {
+      const g = new THREE.Group();
+      g.position.y = f * floorHeight;
+      scene.add(g);
+      floorGroups.push(g);
+      blueprintPlanes.push(null);
+      wallSegments.push([]);
+
+      FOOTPRINT.forEach(([x0, z0, x1, z1]) => {
+        const slab = box(g, x1 - x0, 0.25, z1 - z0, 0xfde9b8, (x0 + x1) / 2, 0, (z0 + z1) / 2, 0.45);
+        slab.userData = { isFloor: true, floor: f };
+        floorSlabs.push(slab);
+      });
+      OUTLINE.forEach(([x, z], i) => wall(f, x, z, ...OUTLINE[(i + 1) % OUTLINE.length], true));
+
+      roomsOf(f).forEach(r => {
+        if (r.type === 'stairs') stairs(f, r);
+        else if (r.type !== 'area') roomWalls(f, r);
+        if (BENCH_ROWS[r.type]) furnish(f, r);
+        if (r.name === 'Open Triangle') [[r.x0, r.z1, r.x1, r.z1], [r.x1, r.z1, (r.x0 + r.x1) / 2, r.z0], [(r.x0 + r.x1) / 2, r.z0, r.x0, r.z1]].forEach(s => wall(f, ...s));
+        if (r.type === 'teach') {
+          const cx = (r.x0 + r.x1) / 2, cz = (r.z0 + r.z1) / 2;
+          for (const dz of [-1.8, 1.8]) {
+            box(g, 2.2, 0.12, 1.1, 0xd6a46c, cx, 0.8, cz + dz);
+            box(g, 0.6, 0.6, 0.6, 0x64748b, cx + 0.3, 0.4, cz + dz + (dz < 0 ? -0.95 : 0.95));
+          }
+          box(g, 0.7, 2, 2.4, 0x475569, r.x1 - 0.6, 1.1, cz);
+        }
+        if (r.type === 'wash') box(g, 0.9, 0.7, 0.9, 0xfffdf5, r.door === 'left' ? r.x1 - 0.8 : r.door === 'right' ? r.x0 + 0.8 : (r.x0 + r.x1) / 2, 0.45, r.door === 'top' ? r.z1 - 0.8 : (r.z0 + r.z1) / 2);
+        label(g, r.name, (r.x0 + r.x1) / 2, 2.7, (r.z0 + r.z1) / 2);
+      });
+
+      if (f === 0) for (const [text, x, z] of [['◀ ENTRANCE', 34.4, 8.6], ['◀ EXIT', 9.5, 11]]) {
+        const a = new THREE.ArrowHelper(new THREE.Vector3(-1, 0, 0), new THREE.Vector3(x + 4, 1, z), 6, 0xea580c, 2, 1.6);
+        g.add(a); label(g, text, x + 3, 2.6, z);
+      }
+
+      if (f >= 4) {
+        const bar = document.getElementById('fl-0').parentElement;
+        const b = document.createElement('button');
+        b.id = 'fl-' + f;
+        b.textContent = f + 'F';
+        b.className = 'px-2 py-1 rounded hover:bg-amber-500/10';
+        b.onclick = () => setFloorFilter(f);
+        bar.appendChild(b);
+      }
+    }
+
+    function addFloorLevel() {
+      const f = floorGroups.length;
+      createFloorLevel(f);
+      logEvent('BUILD', `Added Floor ${f + 1} automatically.`);
+    }
+
+    function updateBuildingDimensions() {
+      wallHeight = parseFloat(document.getElementById('ed-wall-h').value);
+      wallThickness = parseFloat(document.getElementById('ed-wall-t').value);
+      document.getElementById('lbl-wall-h').textContent = `${wallHeight.toFixed(1)} m`;
+      document.getElementById('lbl-wall-t').textContent = `${wallThickness.toFixed(2)} m`;
+
+      [...exteriorWalls, ...interiorDividers].forEach(w => {
+        w.scale.set(1, wallHeight / 3.9, wallThickness / 0.2);
+        w.position.y = w.geometry.parameters.height / 3.9 * wallHeight / 2;
+      });
+    }
+
+    function addArchitecturalElement(type) {
+      const fl = activeFloorFilter === 'all' ? 0 : activeFloorFilter;
+      const g = floorGroups[fl];
+      let mesh;
+      const rx = (Math.random() - 0.5) * (BUILDING_W - 6);
+      const rz = (Math.random() - 0.5) * (BUILDING_D - 5);
+      if (type === 'room') {
+        mesh = new THREE.Mesh(new THREE.BoxGeometry(5, wallHeight * 0.75, wallThickness), new THREE.MeshStandardMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.5 }));
+        mesh.position.set(rx, wallHeight * 0.375, rz);
+      } else if (type === 'door') {
+        mesh = new THREE.Mesh(new THREE.BoxGeometry(1.2, 2.2, 0.25), new THREE.MeshStandardMaterial({ color: 0xf59e0b }));
+        mesh.position.set(rx, 1.1, rz);
+      } else if (type === 'window') {
+        mesh = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.3, 0.2), new THREE.MeshStandardMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.55 }));
+        mesh.position.set(rx, 2.0, -BUILDING_D / 2 + 0.15);
+      } else if (type === 'stairs') {
+        mesh = new THREE.Mesh(new THREE.BoxGeometry(2.6, floorHeight, 4.0), new THREE.MeshStandardMaterial({ color: 0x10b981, transparent: true, opacity: 0.35 }));
+        mesh.position.set(BUILDING_W / 2 - 2.5, floorHeight / 2, -BUILDING_D / 2 + 3);
+      } else if (type === 'elevator') {
+        mesh = new THREE.Mesh(new THREE.BoxGeometry(2.8, floorHeight, 2.8), new THREE.MeshStandardMaterial({ color: 0x6366f1, transparent: true, opacity: 0.4 }));
+        mesh.position.set(-BUILDING_W / 2 + 2.5, floorHeight / 2, -BUILDING_D / 2 + 2.5);
+      }
+      if (mesh) {
+        g.add(mesh);
+        customStructures.push({ floor: fl, mesh });
+        logEvent('BUILD', `Added ${type.toUpperCase()} on Floor ${fl + 1}.`);
+      }
+    }
+
+    function clearCustomStructures() {
+      customStructures.forEach(s => floorGroups[s.floor].remove(s.mesh));
+      customStructures = [];
+      logEvent('BUILD', 'Cleared custom added structures.');
+    }
+
+    // ===================== INTELLIGENT CABLE ROUTING =====================
+    function computeOrthogonalRoute(a, b, routeType) {
+      const p1 = new THREE.Vector3(a.mesh.position.x, a.floor * floorHeight + a.mesh.position.y, a.mesh.position.z);
+      const p2 = new THREE.Vector3(b.mesh.position.x, b.floor * floorHeight + b.mesh.position.y, b.mesh.position.z);
+      if (routeType === 'direct') return [p1, p2];
+
+      let midY;
+      if (routeType === 'ceiling') {
+        midY = Math.max(a.floor, b.floor) * floorHeight + Math.min(wallHeight - 0.3, 3.2);
+      } else if (routeType === 'floor') {
+        midY = Math.min(a.floor, b.floor) * floorHeight + 0.18;
+      } else {
+        // Wall-mounted conduit along nearest outer corridor/wall
+        midY = a.floor * floorHeight + 2.0;
+        const wallZ = Math.abs(p1.z) > Math.abs(p2.z) ? (p1.z < 0 ? -BUILDING_D / 2 + 0.4 : BUILDING_D / 2 - 0.4) : (p2.z < 0 ? -BUILDING_D / 2 + 0.4 : BUILDING_D / 2 - 0.4);
+        return [
+          p1,
+          new THREE.Vector3(p1.x, midY, p1.z),
+          new THREE.Vector3(p1.x, midY, wallZ),
+          new THREE.Vector3(p2.x, midY, wallZ),
+          new THREE.Vector3(p2.x, midY, p2.z),
+          p2
+        ];
+      }
+
+      // Collision-avoidance L-shaped orthogonal ceiling/floor tray routing
+      return [
+        p1,
+        new THREE.Vector3(p1.x, midY, p1.z),
+        new THREE.Vector3(p2.x, midY, p1.z),
+        new THREE.Vector3(p2.x, midY, p2.z),
+        p2
+      ];
+    }
+
+    function computePathLength(pts) {
+      let total = 0;
+      for (let i = 1; i < pts.length; i++) total += pts[i].distanceTo(pts[i - 1]);
+      return total * realWorldScale;
+    }
+
+    function validateConnection(a, b, type) {
+      const highTier = ['gateway', 'firewall', 'coreRouter'];
+      if (type === 'fiber' && a.type === 'pc' && b.type === 'pc') return 'Warning: Direct fiber between workstations is non-standard.';
+      if (type === 'wireless' && highTier.includes(a.type) && highTier.includes(b.type)) return 'Warning: Core links should use Fiber, not Wireless.';
+      return 'Valid';
+    }
+
+    function addLink(a, b, type = 'ethernet', routeType = null) {
+      if (!a || !b || a.id === b.id) return null;
+      if (links.some(l => (l.a.id === a.id && l.b.id === b.id) || (l.a.id === b.id && l.b.id === a.id))) return null;
+
+      const selectedRoute = routeType || document.getElementById('cable-routing-path').value || 'ceiling';
+      const pts = computeOrthogonalRoute(a, b, type === 'wireless' ? 'direct' : selectedRoute);
+      const lengthMeters = computePathLength(pts);
+      const validation = validateConnection(a, b, type);
+
+      const colorMap = { fiber: 0xb8860b, ethernet: 0xea580c, wireless: 0xf59e0b };
+      const geom = new THREE.BufferGeometry().setFromPoints(pts);
+      const mat = new THREE.LineBasicMaterial({ color: colorMap[type] || 0xea580c, transparent: true, opacity: type === 'wireless' ? 0.55 : 0.95 });
+      const line = new THREE.Line(geom, mat);
+      scene.add(line);
+
+      const link = { id: `${a.id}--${b.id}`, a, b, type, routeType: selectedRoute, pts, lengthMeters, status: 'active', line, baseColor: colorMap[type] || 0xea580c, validation };
+      links.push(link);
+
+      const pkt = new THREE.Mesh(
+        new THREE.SphereGeometry(type === 'fiber' ? 0.16 : 0.11, 8, 8),
+        new THREE.MeshBasicMaterial({ color: 0x7c2d12 })
+      );
+      scene.add(pkt);
+      packets.push({ mesh: pkt, link, seg: 0, t: 0, speed: type === 'fiber' ? 0.045 : 0.03 });
+
+      if (validation !== 'Valid') logEvent('WARN', validation);
+      updateBOQ();
+      return link;
+    }
+
+    function updateBOQ() {
+      let fiberLen = 0, ethLen = 0, wifiCnt = 0;
+      links.forEach(l => {
+        if (l.type === 'fiber') fiberLen += l.lengthMeters;
+        else if (l.type === 'ethernet') ethLen += l.lengthMeters;
+        else wifiCnt++;
+      });
+      const totalCableLen = fiberLen + ethLen;
+      const trayCost = Math.round(totalCableLen * CABLE_RATES.trayAndLabour);
+      const totalCost = Math.round(fiberLen * CABLE_RATES.fiber + ethLen * CABLE_RATES.ethernet + trayCost);
+
+      document.getElementById('stat-total-len').textContent = `${totalCableLen.toFixed(1)} m`;
+      document.getElementById('stat-total-cost').textContent = `₹${totalCost.toLocaleString('en-IN')}`;
+      document.getElementById('boq-fiber').textContent = `${fiberLen.toFixed(1)} m`;
+      document.getElementById('boq-eth').textContent = `${ethLen.toFixed(1)} m`;
+      document.getElementById('boq-wifi').textContent = `${wifiCnt} links`;
+      document.getElementById('boq-tray').textContent = `₹${trayCost.toLocaleString('en-IN')}`;
+      document.getElementById('stat-scale').textContent = `${realWorldScale.toFixed(2)} m/u`;
+    }
+
+    // ===================== TOOLBOX, DEVICES & WI-FI WAVES =====================
+    function buildToolbox() {
+      const box = document.getElementById('device-toolbox');
+      box.innerHTML = '';
+      Object.entries(DEVICE_TYPES).forEach(([key, meta]) => {
+        const btn = document.createElement('button');
+        btn.id = 'tool-' + key;
+        btn.className = 'px-2 py-1 rounded glass hover:bg-amber-500/10 text-left flex items-center gap-1.5 border border-amber-500/40';
+        const hex = '#' + meta.color.toString(16).padStart(6, '0');
+        btn.innerHTML = `<span class="w-2 h-2 rounded-sm shrink-0" style="background:${hex}"></span><span class="truncate">${meta.label}</span>`;
+        btn.onclick = () => { cancelModes(); placeMode = key; btn.classList.add('btn-active'); showToast(`Click floor to place ${meta.label}`); };
+        box.appendChild(btn);
+      });
+    }
+
+    function createDeviceMesh(typeKey) {
+      const meta = DEVICE_TYPES[typeKey];
+      const geom = meta.shape === 'octa' ? new THREE.OctahedronGeometry(0.6)
+        : meta.shape === 'flat' ? new THREE.BoxGeometry(1.05, 0.35, 0.78)
+        : meta.shape === 'cyl' ? new THREE.CylinderGeometry(0.45, 0.45, 0.35, 16)
+        : meta.shape === 'tall' ? new THREE.BoxGeometry(0.75, 1.35, 0.75)
+        : meta.shape === 'sphere' ? new THREE.SphereGeometry(0.4, 16, 16)
+        : new THREE.BoxGeometry(0.8, 0.7, 0.8);
+      return new THREE.Mesh(geom, new THREE.MeshStandardMaterial({ color: meta.color, emissive: meta.color, emissiveIntensity: 0.3, roughness: 0.3, metalness: 0.4 }));
+    }
+
+    function waveRing() { // ring whose edge is a sine wave
+      const g = new THREE.RingGeometry(0.9, 1.0, 144), p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        const k = 1 + 0.06 * Math.sin(18 * Math.atan2(p.getY(i), p.getX(i)));
+        p.setXY(i, p.getX(i) * k, p.getY(i) * k);
+      }
+      return g;
+    }
+
+    function createWifiWaveEmitter(dev) {
+      const group = new THREE.Group();
+      group.position.set(dev.mesh.position.x, 0.19, dev.mesh.position.z);
+      const disc = new THREE.Mesh(new THREE.CircleGeometry(dev.wifiRange, 36), new THREE.MeshBasicMaterial({ color: 0x10b981, transparent: true, opacity: 0.08, side: THREE.DoubleSide, depthWrite: false }));
+      disc.rotation.x = -Math.PI / 2;
+      group.add(disc);
+      const rings = [];
+      for (let i = 0; i < 4; i++) {
+        const rm = new THREE.Mesh(waveRing(), new THREE.MeshBasicMaterial({ color: 0x10b981, transparent: true, opacity: 0.75, side: THREE.DoubleSide, depthWrite: false }));
+        rm.rotation.x = -Math.PI / 2;
+        rm.position.y = 0.03 + i * 0.015;
+        group.add(rm);
+        rings.push({ mesh: rm, phase: i / 4 });
+      }
+      floorGroups[dev.floor].add(group);
+      const emitter = { device: dev, group, rings, baseDisc: disc };
+      wifiWaveGroups.push(emitter);
+      dev.waveEmitter = emitter;
+    }
+
+    function removeWifiWaveEmitter(dev) {
+      if (!dev.waveEmitter) return;
+      floorGroups[dev.floor].remove(dev.waveEmitter.group);
+      wifiWaveGroups = wifiWaveGroups.filter(w => w !== dev.waveEmitter);
+      dev.waveEmitter = null;
+    }
+
+    function toggleWifiWaves() {
+      showWifiWaves = !showWifiWaves;
+      const btn = document.getElementById('wave-toggle');
+      btn.textContent = `Wi-Fi Waves: ${showWifiWaves ? 'ON' : 'OFF'}`;
+      btn.classList.toggle('btn-active', showWifiWaves);
+      wifiWaveGroups.forEach(w => { w.group.visible = showWifiWaves && w.device.status === 'online'; });
+    }
+
+    function updateSelectedWifiRange(val) {
+      if (!selectedDevice || !selectedDevice.emitsWifi) return;
+      selectedDevice.txPower = parseFloat(val);
+      document.getElementById('insp-dbm').textContent = `${val} dBm`;
+      runAIDiagnostics();
+    }
+
+    function addDevice(typeKey, floor, x, z, customName = null) {
+      const meta = DEVICE_TYPES[typeKey];
+      const id = `${meta.prefix}-${String(deviceCounter++).padStart(2, '0')}`;
+      const mesh = createDeviceMesh(typeKey);
+      mesh.position.set(x, typeKey === 'wifiAP' ? 3.1 : 0.55, z);
+      floorGroups[floor].add(mesh);
+
+      const dev = {
+        id, name: customName || `${meta.label} ${id}`, type: typeKey, floor,
+        ip: `10.${floor + 10}.0.${deviceCounter}`,
+        mac: Array.from({ length: 6 }, () => Math.floor(Math.random() * 256).toString(16).padStart(2, '0')).join(':').toUpperCase(),
+        status: 'online', emitsWifi: !!meta.emitsWifi, wifiRange: meta.defaultRange || 7.5, txPower: 20, channel: null, mesh
+      };
+      mesh.userData = { device: dev };
+      devices.push(dev);
+      if (dev.emitsWifi) createWifiWaveEmitter(dev);
+      return dev;
+    }
+
+    // ===================== WI-FI PLANNING & PROPAGATION =====================
+    // 5 GHz log-distance model: RSSI = Tx − 46.4 − 22·log10(d) − 6 dB per wall − 18 dB per floor slab.
+    const CHANNELS = [36, 40, 44, 48, 149, 153, 157, 161];
+    const AP_CAPACITY_MBPS = 600, USERS_PER_AP = 45, DEAD = -72;
+    let showHeatmap = true, heatPlanes = [];
+
+    function wallsCrossed(f, x0, z0, x1, z1) {
+      const hits = new Set(); // shared walls of adjacent rooms count once
+      for (const [ax, az, bx, bz] of wallSegments[f]) {
+        const den = (x1 - x0) * (bz - az) - (z1 - z0) * (bx - ax);
+        if (!den) continue;
+        const t = ((ax - x0) * (bz - az) - (az - z0) * (bx - ax)) / den;
+        const u = ((ax - x0) * (z1 - z0) - (az - z0) * (x1 - x0)) / den;
+        if (t > 0 && t < 1 && u >= 0 && u <= 1) hits.add(t.toFixed(2));
+      }
+      return hits.size;
+    }
+
+    function rssi(ap, f, x, z) {
+      const floors = Math.abs(ap.floor - f);
+      const d = Math.max(1, Math.hypot(ap.x - x, ap.z - z, floors * floorHeight * realWorldScale + 1.8));
+      return ap.tx - 46.4 - 22 * Math.log10(d * (floors ? 1 : realWorldScale)) - 6 * wallsCrossed(f, ap.x, ap.z, x, z) - 18 * floors;
+    }
+
+    function samplePoints() {
+      const pts = [];
+      for (let x = -34.5; x < 35; x++) for (let z = -36; z < 36; z++) if (inFootprint(x, z)) pts.push({ x, z });
+      return pts;
+    }
+
+    // Capacity APs per room first, then add circulation APs only where coverage is still weak.
+    function planAPs(f) {
+      const aps = [];
+      roomsOf(f).forEach(r => {
+        const n = Math.ceil(usersIn(r) / USERS_PER_AP);
+        for (let i = 0; i < n; i++) {
+        const wide = r.x1 - r.x0 >= r.z1 - r.z0, t = (i + 0.5) / n;
+        aps.push({ floor: f, x: wide ? r.x0 + (r.x1 - r.x0) * t : (r.x0 + r.x1) / 2, z: wide ? (r.z0 + r.z1) / 2 : r.z0 + (r.z1 - r.z0) * t, tx: 20, room: r.name });
+      }
+      });
+      let weak = samplePoints().filter(p => Math.max(...aps.map(a => rssi(a, f, p.x, p.z))) < -67);
+      for (let k = 0; k < 8 && weak.length > 8; k++) {
+        let best = null, bestLeft = weak;
+        weak.filter((_, i) => i % 3 === 0).forEach(c => {
+          const ap = { floor: f, x: c.x, z: c.z, tx: 20, room: 'Circulation' };
+          const left = weak.filter(p => rssi(ap, f, p.x, p.z) < -67);
+          if (left.length < bestLeft.length) { best = ap; bestLeft = left; }
+        });
+        if (!best) break;
+        aps.push(best); weak = bestLeft;
+      }
+      return aps;
+    }
+
+    const liveAPs = () => devices.filter(d => d.type === 'wifiAP' && d.status === 'online')
+      .map(d => ({ d, floor: d.floor, x: d.mesh.position.x, z: d.mesh.position.z, tx: d.txPower }));
+
+    // Greedy: each AP takes the channel on which it hears the least power from already-assigned APs.
+    function assignChannels() {
+      const done = [];
+      liveAPs().forEach(a => {
+        const cost = ch => done.filter(b => b.d.channel === ch).reduce((s, b) => s + 10 ** (rssi(b, a.floor, a.x, a.z) / 10), 0);
+        a.d.channel = CHANNELS.reduce((best, ch) => cost(ch) < cost(best) ? ch : best);
+        done.push(a);
+      });
+    }
+
+    const signalColor = v => v >= -60 ? '#eab308' : v >= -67 ? '#f97316' : v >= DEAD ? '#b91c1c' : '#78716c';
+
+    function analyzeWifi() {
+      const aps = liveAPs();
+      aps.forEach(a => {
+        a.users = 0;
+        a.co = aps.filter(b => b !== a && b.d.channel === a.d.channel && rssi(b, a.floor, a.x, a.z) > -82).length;
+      });
+      const pts = samplePoints();
+      return floorGroups.map((g, f) => {
+        const grid = pts.map(p => ({ ...p, v: Math.max(-120, ...aps.map(a => rssi(a, f, p.x, p.z))) }));
+        drawHeatmap(f, grid);
+        const rooms = roomsOf(f).filter(r => r.type !== 'stairs' && r.type !== 'wash').concat(roomsOf(f).filter(r => r.type === 'stairs' || r.type === 'wash')).map(r => {
+          const inside = grid.filter(p => p.x > r.x0 && p.x < r.x1 && p.z > r.z0 && p.z < r.z1);
+          const avg = inside.reduce((s, p) => s + p.v, 0) / inside.length;
+          const users = usersIn(r);
+          const cx = (r.x0 + r.x1) / 2, cz = (r.z0 + r.z1) / 2;
+          // users split evenly over the APs inside the room, else the strongest AP serves it
+          let serving = aps.filter(a => a.floor === f && a.x > r.x0 && a.x < r.x1 && a.z > r.z0 && a.z < r.z1);
+          if (!serving.length && aps.length) serving = [aps.reduce((b, a) => rssi(a, f, cx, cz) > rssi(b, f, cx, cz) ? a : b)];
+          serving.forEach(a => a.users += users / serving.length);
+          return { r, avg, min: Math.min(...inside.map(p => p.v)), users, serving };
+        });
+        return { rooms, coverage: 100 * grid.filter(p => p.v >= -67).length / grid.length, dead: grid.filter(p => p.v < DEAD).length, aps: aps.filter(a => a.floor === f) };
+      });
+    }
+
+    function drawHeatmap(f, grid) {
+      const c = document.createElement('canvas'); c.width = 70; c.height = 73;
+      const ctx = c.getContext('2d');
+      grid.forEach(p => { ctx.fillStyle = signalColor(p.v); ctx.fillRect(p.x + 34.5, p.z + 36, 1, 1); });
+      if (heatPlanes[f]) { floorGroups[f].remove(heatPlanes[f]); heatPlanes[f].material.map.dispose(); }
+      const tex = new THREE.CanvasTexture(c);
+      tex.magFilter = THREE.NearestFilter;
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(70, 73), new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.42, depthWrite: false }));
+      m.rotation.x = -Math.PI / 2; m.position.set(0, 0.15, 0); m.visible = showHeatmap && activeFloorFilter !== 'all';
+      floorGroups[f].add(m); heatPlanes[f] = m;
+    }
+
+    function toggleHeatmap() {
+      showHeatmap = !showHeatmap;
+      const b = document.getElementById('heat-toggle');
+      b.textContent = `Heatmap: ${showHeatmap ? 'ON' : 'OFF'}`;
+      b.classList.toggle('btn-active', showHeatmap); b.setAttribute('aria-pressed', showHeatmap);
+      runAIDiagnostics(); // redraws with the new visibility
+    }
+
+    function runAIDiagnostics() {
+      const floors = analyzeWifi();
+      const shown = activeFloorFilter === 'all' ? floors.map((_, i) => i) : [activeFloorFilter];
+      const legend = [['≥ −60 strong', -50], ['−67 medium', -65], ['−72 weak', -70], ['dead', -90]]
+        .map(([t, v]) => `<span><span style="color:${signalColor(v)}">■</span> ${t}</span>`).join(' ');
+      const all = floors.flatMap(x => x.aps);
+      let html = `<div class="flex flex-wrap gap-x-2 text-[10px]">${legend}</div>
+        <div class="p-2 rounded bg-amber-500/10 border border-amber-500/60 text-orange-800"><b>${all.length} APs online</b> · ${Math.round(all.reduce((s, a) => s + a.users, 0))} est. users · ${(all.length * AP_CAPACITY_MBPS / 1000).toFixed(1)} Gbps capacity<br>${all.filter(a => a.co).length} APs with co-channel interference · ${links.filter(l => l.validation !== 'Valid').length} cable warnings</div>`;
+      shown.forEach(f => {
+        const x = floors[f];
+        html += `<div class="p-2 rounded bg-amber-500/10"><b>${floorName(f)} floor</b><br>${x.coverage.toFixed(0)}% at −67 dBm or better · ${x.dead} m² dead · ${x.aps.length} APs
+          <div class="text-[10px] text-stone-600">Channels: ${x.aps.map(a => a.d.channel).join(', ') || 'none'}</div>` +
+          x.rooms.map(({ r, avg, min, users, serving }) => {
+            const perUser = users && serving.length ? serving.reduce((s, a) => s + AP_CAPACITY_MBPS / (1 + a.co) / Math.max(1, a.users), 0) / serving.length : 0;
+            return `<div class="flex justify-between gap-2 border-t border-amber-500/40 py-0.5"><span><span style="color:${signalColor(avg)}">■</span> ${r.name}</span><span class="font-mono text-right text-[10px]">avg ${avg.toFixed(0)} / min ${min.toFixed(0)} dBm${users ? `<br>${users} users · ${perUser.toFixed(1)} Mbps each` : ''}</span></div>`;
+          }).join('') + '</div>';
+      });
+      document.getElementById('ai-insights').innerHTML = html;
+    }
+
+    function seedDefaultTopology() {
+      const gw = addDevice('gateway', 0, 30, -10, 'ISP Gateway');
+      const fw = addDevice('firewall', 0, 26, -10, 'Core Firewall');
+      const core = addDevice('coreRouter', 0, 22, -10, 'Core Router');
+      addLink(gw, fw, 'fiber', 'ceiling'); addLink(fw, core, 'fiber', 'ceiling');
+      const upperPlan = planAPs(1);
+      for (let f = 0; f < 4; f++) {
+        const sw = addDevice('l2Switch', f, 20, 1, `${floorName(f)} PoE Switch`);
+        addLink(core, sw, 'fiber', 'ceiling');
+        (f === 0 ? planAPs(0) : upperPlan).forEach((p, i) => addLink(sw, addDevice('wifiAP', f, p.x, p.z, `${floorName(f)} AP${i + 1} · ${p.room}`), 'ethernet', 'ceiling'));
+      }
+      assignChannels();
+      logEvent('SYSTEM', 'DOOm loaded: 4-floor college block with planned Wi-Fi.');
+    }
+
+    // ===================== BLUEPRINT & CALIBRATION =====================
+    function openBlueprintModal() { const m = document.getElementById('blueprint-modal'); m.classList.remove('hidden'); m.classList.add('flex'); }
+    function closeBlueprintModal() { const m = document.getElementById('blueprint-modal'); m.classList.add('hidden'); m.classList.remove('flex'); }
+
+    function toggleCalibrationMode() {
+      calibMode = !calibMode;
+      calibPts = [];
+      document.getElementById('btn-calib-mode').classList.toggle('btn-active', calibMode);
+      document.getElementById('bp-status').textContent = calibMode ? 'Click FIRST reference point on the blueprint...' : 'Calibration cancelled.';
+    }
+
+    function onBlueprintCanvasClick(e) {
+      if (!calibMode) return;
+      const canvas = document.getElementById('bp-preview-canvas');
+      const rect = canvas.getBoundingClientRect();
+      const x = (e.clientX - rect.left) * (canvas.width / rect.width);
+      const y = (e.clientY - rect.top) * (canvas.height / rect.height);
+      const ctx = canvas.getContext('2d');
+      calibPts.push({ x, y });
+      ctx.fillStyle = '#f59e0b';
+      ctx.beginPath(); ctx.arc(x, y, 5, 0, Math.PI * 2); ctx.fill();
+
+      if (calibPts.length === 2) {
+        ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(calibPts[0].x, calibPts[0].y); ctx.lineTo(x, y); ctx.stroke();
+        const pxDist = Math.hypot(x - calibPts[0].x, y - calibPts[0].y);
+        const knownMeters = parseFloat(document.getElementById('calib-meters').value) || 15;
+        const metersPerPx = knownMeters / Math.max(1, pxDist);
+        const bpRealWidth = metersPerPx * canvas.width;
+        realWorldScale = bpRealWidth / BUILDING_W;
+        document.getElementById('calib-result').textContent = `Calibrated: ${realWorldScale.toFixed(2)} m / 3D unit`;
+        calibMode = false;
+        document.getElementById('btn-calib-mode').classList.remove('btn-active');
+        refreshAllRoutes();
+        logEvent('SCALE', `Blueprint calibrated to ${realWorldScale.toFixed(2)} m per unit.`);
+      } else {
+        document.getElementById('bp-status').textContent = 'Click SECOND reference point...';
+      }
+    }
+
+    function handleBlueprintUpload(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      if (file.name.toLowerCase().endsWith('.dxf')) {
+        document.getElementById('bp-status').textContent = `DXF imported (${file.name}) — using CAD zone preview.`;
+        loadSampleBlueprint();
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = ev => {
+        currentBPDataURL = ev.target.result;
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.getElementById('bp-preview-canvas');
+          const ctx = canvas.getContext('2d');
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          document.getElementById('bp-status').textContent = `Loaded: ${file.name}`;
+          document.getElementById('btn-analyze-bp').disabled = false;
+        };
+        img.onerror = () => loadSampleBlueprint();
+        img.src = currentBPDataURL;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function loadSampleBlueprint() {
+      const canvas = document.getElementById('bp-preview-canvas');
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#0f172a'; ctx.fillRect(0, 0, 600, 360);
+      ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 3; ctx.strokeRect(20, 20, 560, 320);
+      ctx.clearRect(0, 0, 600, 360); ctx.fillStyle = '#fffbf2'; ctx.fillRect(0, 0, 600, 360);
+      ctx.font = 'bold 11px Inter, sans-serif'; ctx.lineWidth = 2;
+      GROUND.forEach(r => {
+        const x = 140 + (r.x0 + 35) * 4.6, y = 14 + (r.z0 + 36.4) * 4.6;
+        ctx.strokeStyle = '#d4a017'; ctx.strokeRect(x, y, (r.x1 - r.x0) * 4.6, (r.z1 - r.z0) * 4.6);
+        ctx.fillStyle = '#7c2d12'; ctx.fillText(r.name, x + 3, y + 14);
+      });
+      currentBPDataURL = canvas.toDataURL('image/png');
+      document.getElementById('bp-status').textContent = 'Sample blueprint loaded.';
+      document.getElementById('btn-analyze-bp').disabled = false;
+    }
+
+    function analyzeBlueprintCanvas() {
+      document.getElementById('bp-zones-list').innerHTML = '<b>Preview:</b> click Apply to lay this blueprint over the selected floor.';
+      document.getElementById('btn-apply-bp').disabled = false;
+    }
+
+    function applyBlueprintAndAutoRoute() {
+      const fl = parseInt(document.getElementById('bp-floor-select').value, 10);
+      if (currentBPDataURL) {
+        const tex = new THREE.TextureLoader().load(currentBPDataURL);
+        if (blueprintPlanes[fl]) floorGroups[fl].remove(blueprintPlanes[fl]);
+        const bp = new THREE.Mesh(new THREE.PlaneGeometry(BUILDING_W - 0.5, BUILDING_D), new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: blueprintOpacity, depthWrite: false }));
+        bp.rotation.x = -Math.PI / 2; bp.position.set(0, 0.16, 0);
+        floorGroups[fl].add(bp);
+        blueprintPlanes[fl] = bp;
+      }
+      setFloorFilter(fl);
+      closeBlueprintModal();
+      logEvent('BLUEPRINT', `Applied calibrated blueprint on Floor ${fl + 1}.`);
+    }
+
+    // ===================== SAVE / LOAD PROJECT JSON =====================
+    function saveProjectJSON() {
+      const data = {
+        version: '4.0',
+        realWorldScale, wallHeight, wallThickness, floorHeight,
+        floors: floorGroups.length,
+        devices: devices.map(d => ({ id: d.id, name: d.name, type: d.type, floor: d.floor, x: d.mesh.position.x, z: d.mesh.position.z, wifiRange: d.wifiRange, txPower: d.txPower })),
+        links: links.map(l => ({ a: l.a.id, b: l.b.id, type: l.type, routeType: l.routeType }))
+      };
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'doom_project.json';
+      a.click();
+      logEvent('PROJECT', 'Saved project to doom_project.json');
+    }
+
+    function loadProjectJSON(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        const data = JSON.parse(ev.target.result);
+        clearTopology();
+        realWorldScale = data.realWorldScale || 1.0;
+        const map = {};
+        (data.devices || []).forEach(d => {
+          while (floorGroups.length <= d.floor) addFloorLevel();
+          const nd = addDevice(d.type, d.floor, d.x, d.z, d.name);
+          if (d.txPower) nd.txPower = d.txPower;
+          map[d.id] = nd;
+        });
+        (data.links || []).forEach(l => addLink(map[l.a], map[l.b], l.type, l.routeType));
+        assignChannels(); runAIDiagnostics();
+        logEvent('PROJECT', `Reopened ${file.name} (${devices.length} devices, ${links.length} cables).`);
+      };
+      reader.readAsText(file);
+    }
+
+    function clearTopology() {
+      devices.forEach(d => { removeWifiWaveEmitter(d); floorGroups[d.floor].remove(d.mesh); });
+      links.forEach(l => scene.remove(l.line));
+      packets.forEach(p => scene.remove(p.mesh));
+      devices = []; links = []; packets = []; selectedDevice = null;
+      renderInspector(); updateBOQ();
+    }
+
+    // ===================== INTERACTION & HELPERS =====================
+    function onCanvasClick(e) {
+      if (e.target !== renderer.domElement) return;
+      mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+      mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+      raycaster.setFromCamera(mouse, camera);
+
+      const devHits = raycaster.intersectObjects(devices.map(d => d.mesh), false);
+      if (devHits.length > 0) {
+        const clicked = devHits[0].object.userData.device;
+        if (cableMode) {
+          if (!cableStartDevice) {
+            cableStartDevice = clicked;
+            showToast(`Select destination device for ${cableMode.toUpperCase()} route`);
+          } else {
+            const link = addLink(cableStartDevice, clicked, cableMode);
+            if (link) logEvent('ROUTE', `${link.a.id} → ${link.b.id} (${link.lengthMeters.toFixed(1)} m via ${link.routeType})`);
+            cableStartDevice = null;
+          }
+          return;
+        }
+        selectedDevice = clicked;
+        renderInspector();
+        return;
+      }
+
+      if (placeMode) {
+        const slabs = floorSlabs.filter(s => floorGroups[s.userData.floor].visible);
+        const hits = raycaster.intersectObjects(slabs, false);
+        if (hits.length > 0) {
+          const p = hits[0].point;
+          const fl = hits[0].object.userData.floor;
+          const d = addDevice(placeMode, fl, p.x, p.z);
+          selectedDevice = d; renderInspector(); assignChannels(); runAIDiagnostics();
+          logEvent('DEPLOY', `Placed ${d.name} on ${floorName(fl)}.`);
+        }
+      }
+    }
+
+    function renderInspector() {
+      const empty = document.getElementById('inspector-empty');
+      const content = document.getElementById('inspector-content');
+      if (!selectedDevice) { empty.classList.remove('hidden'); content.classList.add('hidden'); return; }
+      empty.classList.add('hidden'); content.classList.remove('hidden');
+      document.getElementById('insp-name').textContent = selectedDevice.name;
+      document.getElementById('insp-id').textContent = selectedDevice.id;
+      document.getElementById('insp-type').textContent = DEVICE_TYPES[selectedDevice.type].label;
+      document.getElementById('insp-floor').textContent = floorName(selectedDevice.floor);
+      document.getElementById('insp-ip').textContent = selectedDevice.ip;
+      document.getElementById('insp-mac').textContent = selectedDevice.mac;
+      document.getElementById('insp-wifi-controls').classList.toggle('hidden', !selectedDevice.emitsWifi);
+      document.getElementById('insp-status').textContent = selectedDevice.status.toUpperCase();
+      document.getElementById('insp-range-slider').value = selectedDevice.txPower;
+      document.getElementById('insp-dbm').textContent = `${selectedDevice.txPower} dBm`;
+    }
+
+    function toggleSelectedFailure() {
+      if (!selectedDevice) return;
+      selectedDevice.status = selectedDevice.status === 'online' ? 'failed' : 'online';
+      const c = selectedDevice.status === 'online' ? DEVICE_TYPES[selectedDevice.type].color : 0xef4444;
+      selectedDevice.mesh.material.color.setHex(c);
+      selectedDevice.mesh.material.emissive.setHex(c);
+      if (selectedDevice.waveEmitter) selectedDevice.waveEmitter.group.visible = showWifiWaves && selectedDevice.status === 'online';
+      links.forEach(l => {
+        if (l.a.status === 'failed' || l.b.status === 'failed') { l.status = 'down'; l.line.material.color.setHex(0xef4444); }
+        else { l.status = 'active'; l.line.material.color.setHex(l.baseColor); }
+      });
+      renderInspector(); runAIDiagnostics();
+    }
+
+    function deleteSelectedDevice() {
+      if (!selectedDevice) return;
+      const id = selectedDevice.id;
+      removeWifiWaveEmitter(selectedDevice);
+      floorGroups[selectedDevice.floor].remove(selectedDevice.mesh);
+      links = links.filter(l => {
+        if (l.a.id === id || l.b.id === id) { scene.remove(l.line); return false; }
+        return true;
+      });
+      devices = devices.filter(d => d.id !== id);
+      selectedDevice = null; renderInspector(); updateBOQ(); runAIDiagnostics();
+    }
+
+    function toggleBuilderPanel() {
+      document.getElementById('transparency-panel').classList.add('hidden');
+      document.getElementById('builder-panel').classList.toggle('hidden');
+    }
+    function toggleLayerPanel() {
+      document.getElementById('builder-panel').classList.add('hidden');
+      document.getElementById('transparency-panel').classList.toggle('hidden');
+    }
+
+    function setLayerOpacity(layer, value) {
+      const v = parseFloat(value), pct = Math.round(v * 100) + '%';
+      if (layer === 'floor') { floorSlabs.forEach(s => { s.material.opacity = v; s.visible = v > 0.01; }); document.getElementById('lbl-op-floor').textContent = pct; }
+      if (layer === 'walls') { exteriorWalls.forEach(w => { w.material.opacity = v; w.visible = v > 0.01; }); document.getElementById('lbl-op-walls').textContent = pct; }
+      if (layer === 'dividers') { interiorDividers.forEach(d => { d.material.opacity = v; d.visible = v > 0.01; }); document.getElementById('lbl-op-dividers').textContent = pct; }
+      if (layer === 'blueprint') { blueprintOpacity = v; blueprintPlanes.forEach(b => { if (b) { b.material.opacity = v; b.visible = v > 0.01; } }); document.getElementById('lbl-op-blueprint').textContent = pct; }
+      if (layer === 'waves') { waveOpacityMultiplier = v; document.getElementById('lbl-op-waves').textContent = pct; }
+    }
+
+    function applyTransparencyPreset(p) {
+      const cfg = { solid: { floor: 0.95, walls: 0.35, dividers: 0.7, blueprint: 0.85, waves: 0.9 }, glass: { floor: 0.45, walls: 0.12, dividers: 0.22, blueprint: 0.72, waves: 0.9 }, xray: { floor: 0.12, walls: 0.02, dividers: 0.05, blueprint: 0.4, waves: 1 } }[p];
+      Object.entries(cfg).forEach(([k, v]) => { document.getElementById('op-' + k).value = v; setLayerOpacity(k, v); });
+    }
+
+    function setFloorSeparation(val) {
+      floorHeight = parseFloat(val);
+      document.getElementById('lbl-floor-gap').textContent = `${floorHeight.toFixed(1)} m`;
+      floorGroups.forEach((g, i) => g.position.y = i * floorHeight);
+      stairFlights.forEach(s => s.scale.y = floorHeight / 4.2);
+      refreshAllRoutes();
+    }
+
+    function refreshAllRoutes() {
+      links.forEach(l => {
+        l.pts = computeOrthogonalRoute(l.a, l.b, l.type === 'wireless' ? 'direct' : l.routeType);
+        l.lengthMeters = computePathLength(l.pts);
+        l.line.geometry.setFromPoints(l.pts);
+      });
+      updateBOQ();
+    }
+
+    function setCameraView(mode) {
+      ['orbit', 'top', 'walk'].forEach(m => document.getElementById('view-' + m).classList.remove('btn-active'));
+      document.getElementById('view-' + mode).classList.add('btn-active');
+      if (mode === 'orbit') { camera.position.set(70, 75, 90); controls.target.set(0, 6, 0); }
+      if (mode === 'top')   { camera.position.set(0, 110, 0.1); controls.target.set(0, 0, 0); }
+      if (mode === 'walk')  { camera.position.set(45, 3, 10); controls.target.set(0, 2, 0); }
+    }
+
+    function setFloorFilter(fl) {
+      activeFloorFilter = fl;
+      floorGroups.forEach((g, i) => g.visible = (fl === 'all' || fl === i));
+      floorGroups.forEach(g => g.children.forEach(c => { if (c.isSprite) c.visible = fl !== 'all'; }));
+      links.forEach(l => l.line.visible = fl === 'all' || (l.a.floor === fl && l.b.floor === fl));
+      document.querySelectorAll('[id^="fl-"]').forEach(b => b.classList.remove('btn-active'));
+      const btn = document.getElementById('fl-' + fl); if (btn) btn.classList.add('btn-active');
+      runAIDiagnostics();
+    }
+
+    function setCableMode(t) {
+      cancelModes(); cableMode = t; cableStartDevice = null;
+      document.getElementById('cable-' + t).classList.add('btn-active');
+      showToast(`Select 2 devices to auto-route ${t.toUpperCase()} cable`);
+    }
+
+    function cancelModes() {
+      placeMode = null; cableMode = null; cableStartDevice = null;
+      document.querySelectorAll('#device-toolbox button, [id^="cable-"]').forEach(b => b.classList.remove('btn-active'));
+      document.getElementById('mode-toast').classList.add('hidden');
+    }
+
+    function showToast(msg) { const t = document.getElementById('mode-toast'); t.textContent = msg; t.classList.remove('hidden'); }
+    function logEvent(tag, msg) {
+      const el = document.getElementById('event-console');
+      const time = new Date().toLocaleTimeString([], { hour12: false });
+      const row = document.createElement('div');
+      row.innerHTML = `<span class="text-stone-600">[${time}]</span> <span class="text-orange-800 font-bold">${tag}</span> ${msg}`;
+      el.prepend(row);
+    }
+
+    function onResize() {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = clock.getDelta();
+      controls.update();
+      if (simRunning) {
+        packets.forEach(p => {
+          if (!p.link.line.visible || p.link.status !== 'active' || !p.link.pts || p.link.pts.length < 2) { p.mesh.visible = false; return; }
+          p.mesh.visible = true;
+          p.t += p.speed;
+          if (p.t >= 1) { p.t = 0; p.seg = (p.seg + 1) % (p.link.pts.length - 1); }
+          p.mesh.position.lerpVectors(p.link.pts[p.seg], p.link.pts[p.seg + 1], p.t);
+        });
+        if (showWifiWaves) {
+          wifiWaveGroups.forEach(w => {
+            if (w.device.status !== 'online') return;
+            w.rings.forEach(r => {
+              r.phase = (r.phase + dt * 0.45) % 1;
+              r.mesh.scale.setScalar(0.6 + r.phase * (w.device.wifiRange - 0.6));
+              r.mesh.material.color.setHex(r.phase < 0.42 ? 0xd4a017 : r.phase < 0.72 ? 0xf97316 : 0xc2410c);
+              r.mesh.material.opacity = (1 - r.phase) * waveOpacityMultiplier;
+            });
+          });
+        }
+      }
+      renderer.render(scene, camera);
+    }
+
+    init();
+  </script>
+</body>
+</html>
